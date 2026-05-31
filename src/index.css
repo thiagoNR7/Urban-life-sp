@@ -1,0 +1,180 @@
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Olive / Beige / Soft Black palette */
+    --background: 38 18% 97%;
+    --foreground: 30 8% 12%;
+
+    --card: 38 14% 95%;
+    --card-foreground: 30 8% 12%;
+
+    --popover: 38 18% 97%;
+    --popover-foreground: 30 8% 12%;
+
+    --primary: 152 96% 21%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 38 20% 91%;
+    --secondary-foreground: 30 8% 22%;
+
+    --muted: 38 12% 90%;
+    --muted-foreground: 30 6% 46%;
+
+    --accent: 152 96% 21%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 38 10% 87%;
+    --input: 38 10% 87%;
+    --ring: 152 96% 21%;
+
+    --radius: 0.75rem;
+
+    --sidebar-background: 38 14% 95%;
+    --sidebar-foreground: 30 8% 12%;
+    --sidebar-primary: 152 96% 21%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 38 20% 91%;
+    --sidebar-accent-foreground: 30 8% 22%;
+    --sidebar-border: 38 10% 87%;
+    --sidebar-ring: 152 96% 21%;
+
+    /* Custom tokens */
+    --olive: 152 96% 21%;
+    --olive-light: 152 80% 32%;
+    --cream: 38 18% 97%;
+    --cream-dark: 38 14% 93%;
+    --earth: 152 96% 21%;
+    --earth-light: 152 80% 32%;
+    --sage: 70 18% 72%;
+    --bark: 30 15% 18%;
+
+    --font-display: 'Segoe UI', sans-serif;
+    --font-body: 'Segoe UI', sans-serif;
+  }
+
+  .dark {
+    --background: 30 8% 9%;
+    --foreground: 38 18% 94%;
+    --card: 30 8% 12%;
+    --card-foreground: 38 18% 94%;
+    --popover: 30 8% 12%;
+    --popover-foreground: 38 18% 94%;
+    --primary: 152 96% 32%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 30 8% 17%;
+    --secondary-foreground: 38 18% 94%;
+    --muted: 30 8% 17%;
+    --muted-foreground: 38 10% 58%;
+    --accent: 152 96% 32%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 30 8% 20%;
+    --input: 30 8% 20%;
+    --ring: 152 96% 32%;
+    --sidebar-background: 30 8% 10%;
+    --sidebar-foreground: 38 18% 94%;
+    --sidebar-primary: 152 96% 32%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 30 8% 17%;
+    --sidebar-accent-foreground: 38 18% 94%;
+    --sidebar-border: 30 8% 20%;
+    --sidebar-ring: 152 96% 32%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-display);
+  }
+  .font-body {
+    font-family: var(--font-body);
+  }
+  .nav-hover-link {
+    position: relative;
+    padding-bottom: 4px;
+  }
+  .nav-hover-link::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.75);
+    transition: width 0.3s ease, left 0.3s ease;
+  }
+  .nav-hover-link:hover::after {
+    width: 100%;
+    left: 0;
+  }
+  .nav-hover-link:hover {
+    color: rgba(255, 255, 255, 0.9);
+  }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.7s ease-out forwards;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.5s ease-out forwards;
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.6s ease-out forwards;
+}
+
+.animation-delay-100 { animation-delay: 0.1s; }
+.animation-delay-200 { animation-delay: 0.2s; }
+.animation-delay-300 { animation-delay: 0.3s; }
+.animation-delay-400 { animation-delay: 0.4s; }
+.animation-delay-500 { animation-delay: 0.5s; }
