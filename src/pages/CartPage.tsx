@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CalendarDays,
   CheckCircle,
+  Clock,
   Heart,
   Minus,
   Plus,
@@ -28,6 +29,7 @@ type DeliveryZoneRow = {
   cep_prefix: string;
   minimum_order: number;
   active?: boolean;
+  delivery_fee?: number;
 };
 
 type DeliveryZone = DeliveryZoneRow & {
@@ -46,14 +48,7 @@ type DeliveryDateOption = {
 
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER ?? "5511999999999";
 const MVP_MINIMUM_ORDER = 49.9;
-
-const deliveryFees: Record<string, number> = {
-  Centro: 7,
-  "Zona Norte": 8,
-  "Zona Leste": 9,
-  "Zona Sul": 8,
-  "Zona Oeste": 10,
-};
+const SAME_DAY_CUTOFF_HOUR = 12;
 
 const deliverySchedule: Record<string, DeliverySchedule> = {
   Centro: { weekday: 2, window: "14h às 18h" },
@@ -64,41 +59,43 @@ const deliverySchedule: Record<string, DeliverySchedule> = {
 };
 
 const formatMoney = (value: number) =>
-  value.toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
+  value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 const formatDateValue = (date: Date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-
   return `${year}-${month}-${day}`;
 };
 
+const isPastSameDayCutoff = (): boolean =>
+  new Date().getHours() >= SAME_DAY_CUTOFF_HOUR;
+
 const generateDeliveryDates = (zoneName: string): DeliveryDateOption[] => {
   const schedule = deliverySchedule[zoneName];
-
   if (!schedule) return [];
 
-  const today = new Date();
+  const now = new Date();
+  const pastCutoff = isPastSameDayCutoff();
   const dates: DeliveryDateOption[] = [];
 
-  for (let i = 1; dates.length < 4 && i <= 35; i++) {
-    const next = new Date();
-    next.setDate(today.getDate() + i);
+  for (let i = 0; dates.length < 4 && i <= 35; i++) {
+    const candidate = new Date();
+    candidate.setDate(now.getDate() + i);
+    if (candidate.getDay() !== schedule.weekday) continue;
+    if (i === 0 && pastCutoff) continue;
 
-    if (next.getDay() === schedule.weekday) {
-      dates.push({
-        value: formatDateValue(next),
-        label: next.toLocaleDateString("pt-BR", {
-          weekday: "long",
-          day: "2-digit",
-          month: "2-digit",
-        }),
-      });
-    }
+    const isToday = i === 0;
+    const baseLabel = candidate.toLocaleDateString("pt-BR", {
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+    });
+
+    dates.push({
+      value: formatDateValue(candidate),
+      label: isToday ? `Hoje — ${baseLabel}` : baseLabel,
+    });
   }
 
   return dates;
@@ -131,6 +128,7 @@ const CartPage = () => {
   const deliveryFee = deliveryZone?.delivery_fee ?? 0;
   const finalTotal = subtotal + deliveryFee;
   const schedule = deliveryZone ? deliverySchedule[deliveryZone.zone_name] : null;
+  const sameDayUnavailable = isPastSameDayCutoff();
 
   const addressComplete =
     deliveryAddress.full_name.trim() &&
@@ -152,7 +150,7 @@ const CartPage = () => {
   const loadZones = useCallback(async () => {
     const { data, error } = await supabase
       .from("delivery_zones")
-      .select("id, zone_name, cep_prefix, minimum_order, active")
+      .select("id, zone_name, cep_prefix, minimum_order, active, delivery_fee")
       .eq("active", true);
 
     if (error) {
@@ -163,7 +161,7 @@ const CartPage = () => {
     const mappedZones: DeliveryZone[] = (data ?? []).map((zone) => ({
       ...zone,
       minimum_order: MVP_MINIMUM_ORDER,
-      delivery_fee: deliveryFees[zone.zone_name] ?? 8,
+      delivery_fee: Number(zone.delivery_fee) || 8,
     }));
 
     setZones(mappedZones);
@@ -206,7 +204,9 @@ const CartPage = () => {
       }
 
       setDeliveryZone(foundZone);
-      setDeliveryDates(generateDeliveryDates(foundZone.zone_name));
+      const dates = generateDeliveryDates(foundZone.zone_name);
+      setDeliveryDates(dates);
+      if (dates.length > 0) setSelectedDeliveryDate(dates[0].value);
 
       toast.success(`Entrega disponível para ${foundZone.zone_name}`);
     },
@@ -219,17 +219,11 @@ const CartPage = () => {
     setDeliveryDates([]);
     setSelectedDeliveryDate("");
     setAcceptedDelivery(false);
-
     const cleanCep = cep.replace(/\D/g, "");
-
-    if (cleanCep.length === 8) {
-      checkCep(cep);
-    }
+    if (cleanCep.length === 8) checkCep(cep);
   };
 
-  const handleVerifyCep = () => {
-    checkCep(deliveryAddress.cep);
-  };
+  const handleVerifyCep = () => checkCep(deliveryAddress.cep);
 
   const handleFinishOrder = async () => {
     if (!canFinish || !deliveryZone) {
@@ -244,101 +238,69 @@ const CartPage = () => {
         deliveryDates.find((date) => date.value === selectedDeliveryDate)
           ?.label ?? selectedDeliveryDate;
 
-      const fullAddress = `${deliveryAddress.full_name} | ${deliveryAddress.phone} | ${deliveryAddress.address}, ${deliveryAddress.number}${
-        deliveryAddress.complement ? `, ${deliveryAddress.complement}` : ""
-      } | CEP: ${deliveryAddress.cep} | Entrega: ${selectedDateLabel} | Janela: ${
-        schedule?.window ?? ""
-      }`;
-
-      const cleanCep = deliveryAddress.cep.replace(/\D/g, "");
       const streetAddress = [
         deliveryAddress.address,
         deliveryAddress.number,
         deliveryAddress.complement,
-      ].filter(Boolean).join(", ");
+      ]
+        .filter(Boolean)
+        .join(", ");
 
-      const { data: order, error: orderError } = await supabase
-        .from("orders")
-        .insert({
-          customer_name:    deliveryAddress.full_name,
-          customer_phone:   deliveryAddress.phone,
-          customer_address: streetAddress,
-          customer_cep:     cleanCep,
-          delivery_address: fullAddress,
-          cep:              cleanCep,
-          delivery_zone:    deliveryZone.zone_name,
-          total:            finalTotal,
-          status:           "pending" as const,
-          payment_status:   "pending",
-          user_id:          null,
-        })
-        .select()
-        .single();
+      const fullAddress = `${deliveryAddress.full_name} | ${deliveryAddress.phone} | ${streetAddress} | CEP: ${deliveryAddress.cep} | Entrega: ${selectedDateLabel} | Janela: ${schedule?.window ?? ""}`;
 
-      if (orderError) {
-        console.error("Erro no insert de orders:", {
-          message: orderError.message,
-          details: orderError.details,
-          hint:    orderError.hint,
-          code:    orderError.code,
-        });
-        throw orderError;
-      }
-
+      // Montar payload de itens (sem preços — preços vêm do banco)
       const orderItems = items.map((item) => ({
-        order_id:   order.id,
         product_id: item.product_id,
-        name:       item.name,
-        price:      item.price,
-        quantity:   item.quantity,
+        name: item.name,
+        sku_type: item.sku_type,
+        quantity: item.quantity,
       }));
 
-      const { error: itemsError } = await supabase
-        .from("order_items")
-        .insert(orderItems);
+      // Criar pedido via RPC com validação server-side de preços e cupom
+      const { data: result, error: rpcError } = await supabase.rpc(
+        "create_order_secure",
+        {
+          p_items: orderItems,
+          p_coupon_code: couponCode ?? null,
+          p_customer_name: deliveryAddress.full_name.trim(),
+          p_customer_phone: deliveryAddress.phone,
+          p_customer_addr: streetAddress,
+          p_customer_cep: deliveryAddress.cep,
+          p_delivery_addr: fullAddress,
+          p_delivery_zone: deliveryZone.zone_name,
+          p_delivery_date: selectedDeliveryDate,
+        }
+      );
 
-      if (itemsError) {
-        console.error("Erro no insert de order_items:", {
-          message: itemsError.message,
-          details: itemsError.details,
-          hint:    itemsError.hint,
-          code:    itemsError.code,
-        });
-        throw itemsError;
-      }
+      if (rpcError) throw rpcError;
+
+      const serverTotal = (result as { total?: number } | null)?.total ?? finalTotal;
+
+      const itemLines = items
+        .map((item) => {
+          let line = `- ${item.quantity}x ${item.name}`;
+          if (item.customizations && item.customizations.length > 0) {
+            const swapLines = item.customizations
+              .map((s) => `  🔄 ${s.original} → ${s.replacement}`)
+              .join("\n");
+            line += `\n${swapLines}`;
+          }
+          return line;
+        })
+        .join("\n");
 
       const message = encodeURIComponent(
-        `Olá! Novo pedido Urban Life 🌱\n\nCliente: ${
-          deliveryAddress.full_name
-        }\nTelefone: ${deliveryAddress.phone}\nEndereço: ${
-          deliveryAddress.address
-        }, ${deliveryAddress.number}${
-          deliveryAddress.complement ? `, ${deliveryAddress.complement}` : ""
-        }\nCEP: ${deliveryAddress.cep}\nRegião: ${
-          deliveryZone.zone_name
-        }\nEntrega: ${selectedDateLabel}\nHorário: ${
-          schedule?.window ?? ""
-        }\n\nItens:\n${items
-          .map(
-            (item) =>
-              `- ${item.quantity}x ${item.name} (${formatMoney(item.price)})`
-          )
-          .join("\n")}\n\nTotal: ${formatMoney(finalTotal)}`
+        `Olá! Novo pedido Urban Life 🌱\n\nCliente: ${deliveryAddress.full_name}\nTelefone: ${deliveryAddress.phone}\nEndereço: ${streetAddress}\nCEP: ${deliveryAddress.cep}\nRegião: ${deliveryZone.zone_name}\nEntrega: ${selectedDateLabel}\nHorário: ${schedule?.window ?? ""}\n\nItens:\n${itemLines}\n\nTotal: ${formatMoney(serverTotal)}`
       );
 
       clearCart();
       toast.success("Pedido registrado com sucesso!");
-
       window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${message}`, "_blank");
     } catch (error: unknown) {
-      const err = error as { message?: string; details?: string; hint?: string; code?: string };
-      console.error("Erro ao finalizar pedido:", {
-        message: err?.message,
-        details: err?.details,
-        hint:    err?.hint,
-        code:    err?.code,
-      });
+      const msg = (error as { message?: string })?.message ?? "Erro desconhecido";
       toast.error("Erro ao finalizar pedido. Tente novamente.");
+      // Log mínimo sem expor estrutura do banco
+      if (import.meta.env.DEV) console.error("[CartPage] Erro ao finalizar:", msg);
     } finally {
       setIsProcessing(false);
     }
@@ -348,26 +310,18 @@ const CartPage = () => {
     return (
       <div className="min-h-screen flex flex-col">
         <Header />
-
         <main className="flex-1 container py-20 flex flex-col items-center justify-center text-center">
-          <ShoppingCart
-            className="h-16 w-16 text-muted-foreground mb-6"
-            aria-hidden="true"
-          />
-
+          <ShoppingCart className="h-16 w-16 text-muted-foreground mb-6" aria-hidden="true" />
           <h1 className="font-display text-3xl font-bold text-foreground mb-3">
             Sua cesta está vazia
           </h1>
-
           <p className="text-muted-foreground mb-8">
             Escolha uma cesta da semana e apoie produtores locais.
           </p>
-
           <Link to="/producers">
             <Button>Ver produtores</Button>
           </Link>
         </main>
-
         <Footer />
       </div>
     );
@@ -407,6 +361,19 @@ const CartPage = () => {
                   <p className="text-sm font-semibold mt-2">
                     {formatMoney(item.price)}
                   </p>
+
+                  {item.customizations && item.customizations.length > 0 && (
+                    <div className="mt-2 rounded-lg bg-primary/5 border border-primary/15 px-3 py-2">
+                      <p className="text-[10px] font-semibold text-primary uppercase tracking-wide mb-1">
+                        🔄 Personalização
+                      </p>
+                      {item.customizations.map((swap, idx) => (
+                        <p key={idx} className="text-[11px] text-muted-foreground">
+                          {swap.original} → {swap.replacement}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col items-end gap-3">
@@ -426,26 +393,20 @@ const CartPage = () => {
                       variant="outline"
                       size="icon"
                       className="h-8 w-8"
-                      onClick={() =>
-                        updateQuantity(item.product_id, item.quantity - 1)
-                      }
+                      onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
                       aria-label={`Diminuir quantidade de ${item.name}`}
                     >
                       <Minus className="h-3 w-3" aria-hidden="true" />
                     </Button>
 
-                    <span className="w-6 text-center text-sm">
-                      {item.quantity}
-                    </span>
+                    <span className="w-6 text-center text-sm">{item.quantity}</span>
 
                     <Button
                       type="button"
                       variant="outline"
                       size="icon"
                       className="h-8 w-8"
-                      onClick={() =>
-                        updateQuantity(item.product_id, item.quantity + 1)
-                      }
+                      onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
                       aria-label={`Aumentar quantidade de ${item.name}`}
                     >
                       <Plus className="h-3 w-3" aria-hidden="true" />
@@ -458,17 +419,14 @@ const CartPage = () => {
             <aside className="flex items-center gap-3 p-4 rounded-2xl bg-primary/5 border border-primary/10">
               <Heart className="h-5 w-5 text-primary" aria-hidden="true" />
               <p className="text-sm text-foreground">
-                Sua compra fortalece a agricultura local e apoia produtores da
-                sua região.
+                Sua compra fortalece a agricultura local e apoia produtores da sua região.
               </p>
             </aside>
           </section>
 
           <aside className="space-y-6" aria-label="Resumo e entrega">
             <section className="rounded-2xl border border-border bg-card p-6">
-              <h2 className="font-display text-lg font-semibold mb-4">
-                Resumo
-              </h2>
+              <h2 className="font-display text-lg font-semibold mb-4">Resumo</h2>
 
               <div className="flex justify-between text-sm mb-2">
                 <span>Subtotal</span>
@@ -539,14 +497,22 @@ const CartPage = () => {
                     <Truck className="h-4 w-4 text-primary" aria-hidden="true" />
                     Entrega disponível
                   </div>
-
                   <p className="text-sm">📍 {deliveryZone.zone_name}</p>
                   <p className="text-sm">🚚 Frete: {formatMoney(deliveryFee)}</p>
                   <p className="text-sm">
-                    🧺 Pedido mínimo:{" "}
-                    {formatMoney(Number(deliveryZone.minimum_order))}
+                    🧺 Pedido mínimo: {formatMoney(Number(deliveryZone.minimum_order))}
                   </p>
                   <p className="text-sm">🕒 Janela: {schedule.window}</p>
+                </div>
+              )}
+
+              {deliveryZone && sameDayUnavailable && (
+                <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-700">
+                  <Clock className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                  <span>
+                    Pedidos para entrega no mesmo dia encerram às <strong>12h</strong>.
+                    O próximo dia disponível para sua região já está selecionado.
+                  </span>
                 </div>
               )}
 
@@ -580,9 +546,7 @@ const CartPage = () => {
                           name="deliveryDate"
                           value={date.value}
                           checked={selectedDeliveryDate === date.value}
-                          onChange={(event) =>
-                            setSelectedDeliveryDate(event.target.value)
-                          }
+                          onChange={(e) => setSelectedDeliveryDate(e.target.value)}
                         />
                         <span className="text-sm capitalize">{date.label}</span>
                       </label>
@@ -596,14 +560,11 @@ const CartPage = () => {
                   <input
                     type="checkbox"
                     checked={acceptedDelivery}
-                    onChange={(event) =>
-                      setAcceptedDelivery(event.target.checked)
-                    }
+                    onChange={(e) => setAcceptedDelivery(e.target.checked)}
                     className="mt-1"
                   />
                   <span>
-                    Li e entendi o dia, horário e condições da entrega da minha
-                    região.
+                    Li e entendi o dia, horário e condições da entrega da minha região.
                   </span>
                 </label>
               )}

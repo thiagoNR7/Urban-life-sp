@@ -60,7 +60,7 @@ const ProductReviews = ({ productId }: ProductReviewsProps) => {
       setComment("");
       queryClient.invalidateQueries({ queryKey: ["reviews", productId] });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const avgRating = reviews?.length

@@ -38,6 +38,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (appRole === "admin") {
           if (mounted) setRole("admin");
         } else {
+          // Role de produtor é verificado exclusivamente pelo banco (tabela producers).
+          // user_metadata não é fonte confiável — pode ser editado pelo próprio usuário.
           const { data: producerRow } = await supabase
             .from("producers")
             .select("id")
@@ -45,8 +47,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             .maybeSingle();
 
           if (!mounted) return;
-          const metaRole = (activeSession.user.user_metadata?.role as AppRole) ?? "user";
-          setRole(producerRow ? "producer" : metaRole);
+          setRole(producerRow ? "producer" : "user");
         }
       } else {
         setRole(null);

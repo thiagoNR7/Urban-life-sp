@@ -2,6 +2,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
 import { uploadImage, uniqueFileName } from "@/integrations/supabase/storage";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -80,14 +81,13 @@ const ProducerNewProduct = () => {
         .from("producer_items")
         .insert({
           producer_id: producer.id,
-          name: form.name,
+          name: form.name.trim(),
           category: form.category,
           unit: form.unit,
           weight_grams: form.weight_grams,
           in_season: true,
-          status: "pending" as any,
-          submitted_at: new Date().toISOString() as any,
-        } as any)
+          // status omitido — banco define DEFAULT 'pending'; RLS impõe status='pending' no INSERT
+        })
         .select()
         .single();
 
@@ -99,7 +99,7 @@ const ProducerNewProduct = () => {
       for (let i = 0; i < images.length; i++) {
         const file = images[i];
         const fileName = uniqueFileName(file.name);
-        const storagePath = `products/${producer.id}/${(item as any).id}/${fileName}`;
+        const storagePath = `products/${producer.id}/${item.id}/${fileName}`;
 
         const publicUrl = await uploadImage(file, storagePath);
         uploadedUrls.push(publicUrl);
@@ -107,24 +107,24 @@ const ProducerNewProduct = () => {
 
       // 4. Save image_url first (isolated so it never fails due to missing columns)
       if (uploadedUrls.length > 0) {
-        const itemId = (item as any).id;
+        const itemId = item.id;
 
         const { error: e1 } = await supabase
           .from("producer_items")
-          .update({ image_url: uploadedUrls[0] } as any)
+          .update({ image_url: uploadedUrls[0] })
           .eq("id", itemId);
         if (e1) console.error("[Upload] Falha ao salvar image_url:", e1.message);
         else console.log("[Upload] image_url:", uploadedUrls[0]);
 
         // 5. Save image_url_2 and image_url_3 separately (requires migration 20260518000003)
         if (uploadedUrls[1] !== undefined || uploadedUrls[2] !== undefined) {
-          const extra: Record<string, string> = {};
-          if (uploadedUrls[1]) extra["image_url_2"] = uploadedUrls[1];
-          if (uploadedUrls[2]) extra["image_url_3"] = uploadedUrls[2];
+          const extra: { image_url_2?: string; image_url_3?: string } = {};
+          if (uploadedUrls[1]) extra.image_url_2 = uploadedUrls[1];
+          if (uploadedUrls[2]) extra.image_url_3 = uploadedUrls[2];
 
           const { error: e2 } = await supabase
             .from("producer_items")
-            .update(extra as any)
+            .update(extra as unknown as Database["public"]["Tables"]["producer_items"]["Update"])
             .eq("id", itemId);
           if (e2) console.error("[Upload] Falha ao salvar image_url_2/3:", e2.message);
           else console.log("[Upload] image_url_2/3:", extra);
@@ -135,8 +135,8 @@ const ProducerNewProduct = () => {
         description: "Nosso time vai revisar em até 4 horas.",
       });
       navigate("/producer/dashboard");
-    } catch (err: any) {
-      const message: string = err?.message ?? "Erro desconhecido";
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Erro desconhecido";
       if (message.toLowerCase().includes("bucket") || message.toLowerCase().includes("storage")) {
         toast.error("Erro ao enviar imagem.", {
           description: "Verifique a configuração do storage e tente novamente.",

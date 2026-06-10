@@ -1,5 +1,10 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from "react";
 
+export interface BasketSwap {
+  original: string;
+  replacement: string;
+}
+
 export interface CartItem {
   id: string;
   product_id: string;
@@ -9,6 +14,7 @@ export interface CartItem {
   producer_name: string;
   sku_type: string;
   image_url?: string;
+  customizations?: BasketSwap[];
 }
 
 interface CartContextType {

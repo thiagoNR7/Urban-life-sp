@@ -9,13 +9,28 @@ interface ProducerOrdersProps {
 }
 
 const statusLabels: Record<string, { label: string; color: string }> = {
-  pending: { label: "Pendente", color: "text-accent" },
-  confirmed: { label: "Confirmado", color: "text-primary" },
-  preparing: { label: "Preparando", color: "text-accent" },
+  pending:    { label: "Pendente",   color: "text-accent" },
+  confirmed:  { label: "Confirmado", color: "text-primary" },
+  preparing:  { label: "Preparando", color: "text-accent" },
   delivering: { label: "Em entrega", color: "text-primary" },
-  delivered: { label: "Entregue", color: "text-primary" },
-  cancelled: { label: "Cancelado", color: "text-destructive" },
+  delivered:  { label: "Entregue",   color: "text-primary" },
+  cancelled:  { label: "Cancelado",  color: "text-destructive" },
 };
+
+interface OrderSummary {
+  id: string;
+  total: number;
+  status: string;
+  created_at: string;
+  delivery_zone: string | null;
+}
+
+interface OrderItemEntry {
+  id: string;
+  quantity: number;
+  price: number;
+  producer_items: { name: string; image_url: string | null } | null;
+}
 
 const ProducerOrders = ({ producerId }: ProducerOrdersProps) => {
   const queryClient = useQueryClient();
@@ -33,31 +48,41 @@ const ProducerOrders = ({ producerId }: ProducerOrdersProps) => {
 
       const productIds = producerItems.map((p) => p.id);
 
+      // Seleciona apenas campos necessários do pedido — sem dados pessoais do cliente
       const { data: orderItems, error: itemsError } = await supabase
         .from("order_items")
-        .select("*, orders(id, total, status, created_at, delivery_address), producer_items(name, image_url)")
+        .select(
+          "id, order_id, quantity, price, orders(id, total, status, created_at, delivery_zone), producer_items(name, image_url)"
+        )
         .in("product_id", productIds);
 
       if (itemsError) throw itemsError;
       if (!orderItems) return [];
 
-      const ordersMap: Record<string, { order: any; items: any[] }> = {};
+      const ordersMap: Record<string, { order: OrderSummary; items: OrderItemEntry[] }> = {};
       orderItems.forEach((oi) => {
-        const o = oi.orders as any;
+        const o = oi.orders as OrderSummary | null;
         if (!o) return;
         if (!ordersMap[o.id]) ordersMap[o.id] = { order: o, items: [] };
         ordersMap[o.id].items.push(oi);
       });
 
       return Object.values(ordersMap).sort(
-        (a, b) => new Date(b.order.created_at).getTime() - new Date(a.order.created_at).getTime()
+        (a, b) =>
+          new Date(b.order.created_at).getTime() - new Date(a.order.created_at).getTime()
       );
     },
     enabled: !!producerId,
   });
 
   const updateStatus = useMutation({
-    mutationFn: async ({ orderId, status }: { orderId: string; status: "confirmed" | "preparing" | "delivering" | "delivered" }) => {
+    mutationFn: async ({
+      orderId,
+      status,
+    }: {
+      orderId: string;
+      status: "confirmed" | "preparing" | "delivering" | "delivered";
+    }) => {
       const { error } = await supabase
         .from("orders")
         .update({ status })
@@ -72,14 +97,14 @@ const ProducerOrders = ({ producerId }: ProducerOrdersProps) => {
   });
 
   const nextStatus: Record<string, string> = {
-    confirmed: "preparing",
-    preparing: "delivering",
+    confirmed:  "preparing",
+    preparing:  "delivering",
     delivering: "delivered",
   };
 
   const nextLabel: Record<string, string> = {
-    confirmed: "Iniciar Preparo",
-    preparing: "Enviar para Entrega",
+    confirmed:  "Iniciar Preparo",
+    preparing:  "Enviar para Entrega",
     delivering: "Marcar como Entregue",
   };
 
@@ -127,15 +152,17 @@ const ProducerOrders = ({ producerId }: ProducerOrdersProps) => {
                     minute: "2-digit",
                   })}
                 </p>
-                <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-xs">
-                  {order.delivery_address}
-                </p>
+                {order.delivery_zone && (
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    📍 {order.delivery_zone}
+                  </p>
+                )}
               </div>
               <span className={`text-sm font-medium ${st.color}`}>{st.label}</span>
             </div>
 
             <div className="space-y-1.5 mb-3">
-              {items.map((item: any) => (
+              {items.map((item) => (
                 <div key={item.id} className="flex items-center justify-between text-sm">
                   <span className="text-foreground">
                     {item.quantity}x {item.producer_items?.name}
@@ -154,7 +181,12 @@ const ProducerOrders = ({ producerId }: ProducerOrdersProps) => {
               {next && (
                 <Button
                   size="sm"
-                  onClick={() => updateStatus.mutate({ orderId: order.id, status: next as "confirmed" | "preparing" | "delivering" | "delivered" })}
+                  onClick={() =>
+                    updateStatus.mutate({
+                      orderId: order.id,
+                      status: next as "confirmed" | "preparing" | "delivering" | "delivered",
+                    })
+                  }
                   disabled={updateStatus.isPending}
                 >
                   {nextLabel[order.status]}

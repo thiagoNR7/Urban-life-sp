@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Navigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,6 +64,7 @@ const ProfilePage = () => {
     setSaving(false);
   };
 
+  if (!user) return <Navigate to="/auth" replace />;
   if (isLoading) return null;
 
   return (

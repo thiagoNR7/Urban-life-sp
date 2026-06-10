@@ -12,7 +12,41 @@ interface CouponInputProps {
   discount: number;
 }
 
-const CouponInput = ({ subtotal, onApply, onRemove, appliedCode, discount }: CouponInputProps) => {
+// Valida o cupom via RPC para não expor a tabela coupons ao cliente.
+// O desconto exibido é apenas indicativo — o valor real é recalculado
+// no servidor em create_order_secure() no momento do pedido.
+async function validateCouponPreview(
+  code: string,
+  subtotal: number
+): Promise<{ valid: boolean; discount: number; error?: string }> {
+  const { data, error } = await supabase.rpc("validate_coupon_preview", {
+    p_code: code.toUpperCase().trim(),
+    p_subtotal: subtotal,
+  });
+
+  if (error) {
+    // Se a função RPC ainda não existir, cai em modo degradado (sem preview)
+    if (error.code === "PGRST202" || error.message?.includes("not found")) {
+      return { valid: false, discount: 0, error: "Serviço de cupom indisponível" };
+    }
+    return { valid: false, discount: 0, error: "Cupom inválido" };
+  }
+
+  const result = data as { valid: boolean; discount: number; message?: string } | null;
+  if (!result || !result.valid) {
+    return { valid: false, discount: 0, error: result?.message ?? "Cupom inválido" };
+  }
+
+  return { valid: true, discount: result.discount };
+}
+
+const CouponInput = ({
+  subtotal,
+  onApply,
+  onRemove,
+  appliedCode,
+  discount,
+}: CouponInputProps) => {
   const [code, setCode] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
@@ -22,46 +56,15 @@ const CouponInput = ({ subtotal, onApply, onRemove, appliedCode, discount }: Cou
     setChecking(true);
     setError("");
 
-    try {
-      const { data: coupon } = await supabase
-        .from("coupons")
-        .select("*")
-        .eq("code", code.toUpperCase().trim())
-        .eq("active", true)
-        .maybeSingle();
+    const result = await validateCouponPreview(code, subtotal);
 
-      if (!coupon) {
-        setError("Cupom inválido");
-        return;
-      }
-
-      const now = new Date();
-      if (coupon.expires_at && new Date(coupon.expires_at) < now) {
-        setError("Cupom expirado");
-        return;
-      }
-      if (coupon.max_uses && coupon.current_uses >= coupon.max_uses) {
-        setError("Cupom esgotado");
-        return;
-      }
-      if (coupon.min_order && subtotal < Number(coupon.min_order)) {
-        setError(`Pedido mínimo: R$ ${Number(coupon.min_order).toFixed(2).replace(".", ",")}`);
-        return;
-      }
-
-      let disc = 0;
-      if (coupon.discount_percent && Number(coupon.discount_percent) > 0) {
-        disc = subtotal * (Number(coupon.discount_percent) / 100);
-      } else if (coupon.discount_amount && Number(coupon.discount_amount) > 0) {
-        disc = Math.min(Number(coupon.discount_amount), subtotal);
-      }
-
-      onApply(coupon.code, disc);
-    } catch {
-      setError("Erro ao verificar cupom");
-    } finally {
-      setChecking(false);
+    if (!result.valid) {
+      setError(result.error ?? "Cupom inválido");
+    } else {
+      onApply(code.toUpperCase().trim(), result.discount);
     }
+
+    setChecking(false);
   };
 
   if (appliedCode) {
@@ -88,13 +91,20 @@ const CouponInput = ({ subtotal, onApply, onRemove, appliedCode, discount }: Cou
           <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             value={code}
-            onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(""); }}
+            onChange={(e) => {
+              setCode(e.target.value.toUpperCase());
+              setError("");
+            }}
             placeholder="Cupom de desconto"
             className="pl-9 uppercase"
             onKeyDown={(e) => e.key === "Enter" && handleApply()}
           />
         </div>
-        <Button variant="outline" onClick={handleApply} disabled={checking || !code.trim()}>
+        <Button
+          variant="outline"
+          onClick={handleApply}
+          disabled={checking || !code.trim()}
+        >
           {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : "Aplicar"}
         </Button>
       </div>

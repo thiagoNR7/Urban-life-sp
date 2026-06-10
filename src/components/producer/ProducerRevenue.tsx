@@ -23,9 +23,10 @@ const ProducerRevenue = ({ producerId }: ProducerRevenueProps) => {
       const productNames: Record<string, string> = {};
       products.forEach((p) => (productNames[p.id] = p.name));
 
+      // Seleciona apenas campos necessários — sem dados pessoais do cliente
       const { data: orderItems } = await supabase
         .from("order_items")
-        .select("*, orders(*)")
+        .select("id, order_id, product_id, quantity, price, orders(id, status, delivery_zone)")
         .in("product_id", productIds);
 
       if (!orderItems || orderItems.length === 0) {
@@ -65,7 +66,6 @@ const ProducerRevenue = ({ producerId }: ProducerRevenueProps) => {
         Meu Faturamento
       </h2>
 
-      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-card border border-border rounded-xl p-6 text-center">
           <DollarSign className="h-6 w-6 text-primary mx-auto mb-2" />
@@ -83,7 +83,6 @@ const ProducerRevenue = ({ producerId }: ProducerRevenueProps) => {
         </div>
       </div>
 
-      {/* Top products */}
       {salesData?.topProducts && salesData.topProducts.length > 0 ? (
         <div className="bg-card border border-border rounded-xl p-5">
           <h3 className="text-sm font-semibold text-foreground mb-4 flex items-center gap-2">
@@ -99,20 +98,23 @@ const ProducerRevenue = ({ producerId }: ProducerRevenueProps) => {
                 </div>
                 <div className="flex items-center gap-4 text-muted-foreground">
                   <span>{p.qty} vendidos</span>
-                  <span className="font-medium text-foreground">R$ {p.revenue.toFixed(2)}</span>
+                  <span className="font-medium text-foreground">
+                    R$ {p.revenue.toFixed(2)}
+                  </span>
                 </div>
               </div>
             ))}
           </div>
         </div>
-      ) : (
+      ) : !isLoading ? (
         <div className="bg-secondary/30 border border-border rounded-xl p-8 text-center">
           <ShoppingCart className="h-10 w-10 mx-auto mb-3 opacity-40 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
-            Ainda não há vendas registradas. Seus dados aparecerão aqui quando clientes comprarem seus produtos.
+            Ainda não há vendas registradas. Seus dados aparecerão aqui quando clientes
+            comprarem seus produtos.
           </p>
         </div>
-      )}
+      ) : null}
     </div>
   );
 };

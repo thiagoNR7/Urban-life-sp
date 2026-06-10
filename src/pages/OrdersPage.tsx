@@ -7,12 +7,12 @@ import { Navigate } from "react-router-dom";
 import { Package, Clock, CheckCircle, Truck, ChefHat, XCircle } from "lucide-react";
 
 const statusConfig: Record<string, { label: string; color: string; icon: typeof Package }> = {
-  pending: { label: "Pendente", color: "text-accent", icon: Clock },
-  confirmed: { label: "Confirmado", color: "text-primary", icon: CheckCircle },
-  preparing: { label: "Preparando", color: "text-accent", icon: ChefHat },
-  delivering: { label: "Em entrega", color: "text-primary", icon: Truck },
-  delivered: { label: "Entregue", color: "text-primary", icon: CheckCircle },
-  cancelled: { label: "Cancelado", color: "text-destructive", icon: XCircle },
+  pending:    { label: "Pendente",    color: "text-accent",       icon: Clock },
+  confirmed:  { label: "Confirmado",  color: "text-primary",      icon: CheckCircle },
+  preparing:  { label: "Preparando",  color: "text-accent",       icon: ChefHat },
+  delivering: { label: "Em entrega",  color: "text-primary",      icon: Truck },
+  delivered:  { label: "Entregue",    color: "text-primary",      icon: CheckCircle },
+  cancelled:  { label: "Cancelado",   color: "text-destructive",  icon: XCircle },
 };
 
 const statusOrder = ["pending", "confirmed", "preparing", "delivering", "delivered"];
@@ -60,7 +60,7 @@ const OrdersPage = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select("*")
+        .select("id, status, total, created_at, delivery_zone, coupon_code, discount")
         .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -76,7 +76,7 @@ const OrdersPage = () => {
       const orderIds = orders.map((o) => o.id);
       const { data, error } = await supabase
         .from("order_items")
-        .select("*, products(name, image_url, sku_type)")
+        .select("id, order_id, quantity, price, producer_items(name, image_url)")
         .in("order_id", orderIds);
       if (error) throw error;
 
@@ -138,23 +138,22 @@ const OrdersPage = () => {
                     </div>
                   </div>
 
-                  {/* Order items */}
                   {items.length > 0 && (
                     <div className="flex flex-wrap gap-2 my-3">
-                      {items.map((item: any) => (
+                      {items.map((item) => (
                         <div
                           key={item.id}
                           className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-muted/50 text-xs"
                         >
-                          {item.products?.image_url && (
+                          {item.producer_items?.image_url && (
                             <img
-                              src={item.products.image_url}
-                              alt={item.products?.name}
+                              src={item.producer_items.image_url}
+                              alt={item.producer_items?.name}
                               className="h-6 w-6 rounded object-cover"
                             />
                           )}
                           <span className="text-foreground font-medium">
-                            {item.quantity}x {item.products?.name || "Produto"}
+                            {item.quantity}x {item.producer_items?.name || "Produto"}
                           </span>
                           <span className="text-muted-foreground">
                             R$ {(item.price * item.quantity).toFixed(2).replace(".", ",")}
@@ -166,14 +165,15 @@ const OrdersPage = () => {
 
                   <div className="flex items-center justify-between">
                     <div>
-                      {order.delivery_address && (
-                        <p className="text-xs text-muted-foreground truncate max-w-xs">
-                          {order.delivery_address}
+                      {order.delivery_zone && (
+                        <p className="text-xs text-muted-foreground">
+                          📍 {order.delivery_zone}
                         </p>
                       )}
                       {order.coupon_code && (
                         <p className="text-xs text-primary mt-0.5">
-                          Cupom: {order.coupon_code} (-R$ {Number(order.discount || 0).toFixed(2).replace(".", ",")})
+                          Cupom: {order.coupon_code} (-R${" "}
+                          {Number(order.discount || 0).toFixed(2).replace(".", ",")})
                         </p>
                       )}
                     </div>

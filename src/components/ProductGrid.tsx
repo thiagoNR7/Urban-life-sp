@@ -22,7 +22,23 @@ const categoryEmoji: Record<string, string> = {
   raiz: "🥕",
 };
 
-const ProductCard = ({ product }: { product: any }) => {
+interface ProductWithProducer {
+  id: string;
+  name: string;
+  price: number | null;
+  category: string;
+  weight_grams: number | null;
+  unit: string;
+  image_url: string | null;
+  in_season: boolean;
+  producers: {
+    name: string;
+    location: string;
+    origin_seal: string | null;
+  } | null;
+}
+
+const ProductCard = ({ product }: { product: ProductWithProducer }) => {
   const { addItem } = useCart();
 
   const handleAdd = () => {
