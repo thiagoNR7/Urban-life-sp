@@ -9,17 +9,31 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 
 const orderStatusMap: Record<string, { label: string; color: string; icon: typeof Package }> = {
-  pending: { label: "Pendente", color: "text-accent", icon: Clock },
-  confirmed: { label: "Confirmado", color: "text-primary", icon: CheckCircle },
-  preparing: { label: "Preparando", color: "text-accent", icon: Package },
-  delivering: { label: "Em entrega", color: "text-primary", icon: Truck },
-  delivered: { label: "Entregue", color: "text-primary", icon: CheckCircle },
-  cancelled: { label: "Cancelado", color: "text-destructive", icon: XCircle },
+  pending:    { label: "Pendente",   color: "text-accent",      icon: Clock },
+  confirmed:  { label: "Confirmado", color: "text-primary",     icon: CheckCircle },
+  preparing:  { label: "Preparando", color: "text-accent",      icon: Package },
+  delivering: { label: "Em entrega", color: "text-primary",     icon: Truck },
+  delivered:  { label: "Entregue",   color: "text-primary",     icon: CheckCircle },
+  cancelled:  { label: "Cancelado",  color: "text-destructive", icon: XCircle },
 };
 
 interface ProducerRegionProps {
   producerId: string;
   currentLocation: string;
+}
+
+interface OrderEntry {
+  id: string;
+  status: string;
+  created_at: string;
+  delivery_zone: string | null;
+  delivery_date: string | null;
+}
+
+interface OrderItemRegionEntry {
+  id: string;
+  quantity: number;
+  producer_items: { name: string; producer_id: string } | null;
 }
 
 const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) => {
@@ -36,7 +50,7 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("delivery_zones")
-        .select("*")
+        .select("id, zone_name, cep_prefix, minimum_order")
         .eq("active", true)
         .order("zone_name");
       if (error) throw error;
@@ -45,17 +59,40 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
   });
 
   const { data: activeOrders } = useQuery({
-    queryKey: ["producer-active-orders", producerId],
+    queryKey: ["producer-active-orders-region", producerId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*, order_items(*, producer_items(name, producer_id))")
-        .in("status", ["pending", "confirmed", "preparing", "delivering"])
-        .order("created_at", { ascending: false });
+      // Busca apenas campos necessários — sem dados pessoais do cliente
+      const { data: producerItems } = await supabase
+        .from("producer_items")
+        .select("id")
+        .eq("producer_id", producerId);
+
+      if (!producerItems || producerItems.length === 0) return [];
+
+      const productIds = producerItems.map((p) => p.id);
+
+      const { data: orderItems, error } = await supabase
+        .from("order_items")
+        .select(
+          "id, order_id, quantity, producer_items(name, producer_id), orders(id, status, created_at, delivery_zone, delivery_date)"
+        )
+        .in("product_id", productIds);
+
       if (error) throw error;
-      // Filter to only orders containing this producer's products
-      return (data || []).filter((order) =>
-        order.order_items?.some((item: any) => item.producer_items?.producer_id === producerId)
+
+      // Agrupar itens por pedido
+      const ordersMap: Record<string, { order: OrderEntry; items: OrderItemRegionEntry[] }> = {};
+      (orderItems || []).forEach((oi) => {
+        const o = oi.orders as OrderEntry | null;
+        if (!o) return;
+        if (!["pending", "confirmed", "preparing", "delivering"].includes(o.status)) return;
+        if (!ordersMap[o.id]) ordersMap[o.id] = { order: o, items: [] };
+        ordersMap[o.id].items.push(oi);
+      });
+
+      return Object.values(ordersMap).sort(
+        (a, b) =>
+          new Date(b.order.created_at).getTime() - new Date(a.order.created_at).getTime()
       );
     },
     enabled: !!producerId,
@@ -84,7 +121,6 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
         Região de Atendimento
       </h2>
 
-      {/* Producer location */}
       <div className="bg-card border border-border rounded-xl p-5 space-y-4">
         <div>
           <Label className="text-sm font-semibold">Sua localização</Label>
@@ -111,7 +147,6 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
         </div>
       </div>
 
-      {/* Active orders tracking */}
       <div className="bg-card border border-border rounded-xl p-5">
         <h3 className="text-sm font-semibold text-foreground mb-1 flex items-center gap-2">
           <Package className="h-4 w-4 text-primary" />
@@ -123,12 +158,10 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
 
         {activeOrders && activeOrders.length > 0 ? (
           <div className="space-y-3">
-            {activeOrders.map((order) => {
+            {activeOrders.map(({ order, items }) => {
               const statusInfo = orderStatusMap[order.status] || orderStatusMap.pending;
               const StatusIcon = statusInfo.icon;
-              const myItems = order.order_items?.filter(
-                (item: any) => item.producer_items?.producer_id === producerId
-              ) || [];
+
               return (
                 <div
                   key={order.id}
@@ -136,8 +169,8 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-xs text-muted-foreground">
-                      {new Date(order.created_at).toLocaleDateString("pt-BR")} ·{" "}
-                      {order.delivery_address || "Endereço não informado"}
+                      {new Date(order.created_at).toLocaleDateString("pt-BR")}
+                      {order.delivery_zone ? ` · ${order.delivery_zone}` : ""}
                     </p>
                     <Badge variant="outline" className={`gap-1 ${statusInfo.color}`}>
                       <StatusIcon className="h-3 w-3" />
@@ -145,7 +178,7 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
                     </Badge>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {myItems.map((item: any) => (
+                    {items.map((item) => (
                       <span
                         key={item.id}
                         className="text-xs bg-primary/10 text-primary rounded-full px-2 py-0.5"
@@ -156,7 +189,8 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
                   </div>
                   {order.delivery_date && (
                     <p className="text-xs text-muted-foreground">
-                      Entrega prevista: {new Date(order.delivery_date + "T00:00:00").toLocaleDateString("pt-BR")}
+                      Entrega prevista:{" "}
+                      {new Date(order.delivery_date + "T00:00:00").toLocaleDateString("pt-BR")}
                     </p>
                   )}
                 </div>
@@ -173,7 +207,6 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
         )}
       </div>
 
-      {/* Delivery zones */}
       <div className="bg-card border border-border rounded-xl p-5">
         <h3 className="text-sm font-semibold text-foreground mb-1 flex items-center gap-2">
           <Truck className="h-4 w-4 text-primary" />
@@ -186,13 +219,11 @@ const ProducerRegion = ({ producerId, currentLocation }: ProducerRegionProps) =>
         {zones && zones.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {zones.map((zone) => (
-              <div
-                key={zone.id}
-                className="border border-border rounded-lg p-3 bg-secondary/20"
-              >
+              <div key={zone.id} className="border border-border rounded-lg p-3 bg-secondary/20">
                 <p className="font-medium text-sm text-foreground">{zone.zone_name}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  CEP: {zone.cep_prefix}xxx · Pedido mín. R$ {Number(zone.minimum_order).toFixed(2)}
+                  CEP: {zone.cep_prefix}xxx · Pedido mín. R${" "}
+                  {Number(zone.minimum_order).toFixed(2)}
                 </p>
               </div>
             ))}

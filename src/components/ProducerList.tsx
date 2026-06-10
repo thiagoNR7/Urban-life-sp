@@ -1,284 +1,177 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MapPin, Star, Sprout, ChevronRight } from "lucide-react";
+import { Leaf, MapPin, Package, Search, Sprout, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 type Producer = {
   id: string;
   name: string;
-  location: string | null;
+  location: string;
   image_url: string | null;
-  featured_product: string | null;
+  story: string | null;
   main_products: string[] | null;
-  years_active: number | null;
-  featured_this_week: boolean | null;
+  origin_seal: string | null;
+  sustainable_practices: string[] | null;
 };
 
-type TopProducer = Producer & {
-  rank: number;
-  qualityScore: number;
-  avgRating: number;
-  mainBadge: string;
-  allBadges: string[];
-  weeksInTop7: number;
-};
+// ── Shared photo ───────────────────────────────────────────────────────────
 
-// Mock quality data for top 3 — substituir por dados reais quando disponível no DB
-const TOP3_QUALITY = [
-  {
-    qualityScore: 94,
-    avgRating: 4.9,
-    mainBadge: "Orgânico Certificado",
-    allBadges: ["Orgânico Certificado", "Top Frescor", "Favorito dos Clientes"],
-    weeksInTop7: 12,
-  },
-  {
-    qualityScore: 91,
-    avgRating: 4.8,
-    mainBadge: "Entrega Garantida",
-    allBadges: ["Entrega Garantida", "Alta Qualidade"],
-    weeksInTop7: 8,
-  },
-  {
-    qualityScore: 88,
-    avgRating: 4.7,
-    mainBadge: "Frescor Premium",
-    allBadges: ["Frescor Premium", "Sustentável"],
-    weeksInTop7: 5,
-  },
-];
-
-const RANK_STYLES = {
-  1: {
-    rankBadge: "bg-amber-400 text-white",
-    score: "text-amber-600",
-    border: "border-amber-200",
-    ringHover: "hover:border-amber-300",
-  },
-  2: {
-    rankBadge: "bg-zinc-400 text-white",
-    score: "text-zinc-500",
-    border: "border-zinc-200",
-    ringHover: "hover:border-zinc-300",
-  },
-  3: {
-    rankBadge: "bg-orange-300 text-white",
-    score: "text-orange-500",
-    border: "border-orange-200",
-    ringHover: "hover:border-orange-300",
-  },
-} as const;
-
-// ---------------------------------------------------------------------------
-// Podium Card
-// ---------------------------------------------------------------------------
-const PodiumCard = ({
-  producer,
-  onDetails,
+const ProducerPhoto = ({
+  imageUrl,
+  name,
+  className,
 }: {
-  producer: TopProducer;
-  onDetails: () => void;
-}) => {
-  const navigate = useNavigate();
-  const s = RANK_STYLES[producer.rank as keyof typeof RANK_STYLES];
-  const isFirst = producer.rank === 1;
+  imageUrl: string | null;
+  name: string;
+  className?: string;
+}) =>
+  imageUrl ? (
+    <img src={imageUrl} alt={name} className={`w-full h-full object-cover ${className ?? ""}`} />
+  ) : (
+    <div className="w-full h-full bg-emerald-50 flex items-center justify-center">
+      <Sprout className="h-10 w-10 text-emerald-200" />
+    </div>
+  );
 
+// ── Card ───────────────────────────────────────────────────────────────────
+
+const ProducerCard = ({
+  producer,
+  onOpen,
+}: {
+  producer: Producer;
+  onOpen: () => void;
+}) => {
   return (
     <div
-      className={`
-        flex flex-col rounded-2xl border bg-card overflow-hidden
-        shadow-sm transition-all duration-300
-        ${s.border} ${s.ringHover}
-        hover:shadow-md
-        ${isFirst ? "md:-mt-8 relative z-10" : ""}
-      `}
+      onClick={onOpen}
+      className="group flex flex-col rounded-2xl overflow-hidden bg-white border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300 cursor-pointer"
     >
-      {/* Image */}
-      <div className={`relative overflow-hidden ${isFirst ? "h-56" : "h-44"}`}>
-        {producer.image_url ? (
-          <img
-            src={producer.image_url}
-            alt={producer.name}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full bg-primary/5 flex items-center justify-center">
-            <Sprout className="h-10 w-10 text-primary/25" />
-          </div>
-        )}
-
-        {/* Rank badge */}
-        <div
-          className={`absolute top-3 left-3 h-8 w-8 rounded-full flex items-center justify-center text-sm font-bold shadow ${s.rankBadge}`}
-        >
-          {producer.rank}
-        </div>
-
-        {/* Main badge — anchored at bottom with gradient */}
-        <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/45 to-transparent pt-6 pb-3 px-3">
-          <span className="bg-white/90 backdrop-blur-sm text-foreground text-xs px-2.5 py-1 rounded-full font-medium shadow-sm">
-            {producer.mainBadge}
+      <div className="relative h-48 overflow-hidden shrink-0">
+        <ProducerPhoto
+          imageUrl={producer.image_url}
+          name={producer.name}
+          className="group-hover:scale-105 transition-transform duration-500"
+        />
+        {producer.origin_seal && (
+          <span className="absolute top-3 left-3 text-xs font-semibold bg-white/90 backdrop-blur-sm text-emerald-700 px-2.5 py-1 rounded-full shadow-sm">
+            {producer.origin_seal}
           </span>
-        </div>
+        )}
       </div>
 
-      {/* Info */}
       <div className="p-5 flex flex-col flex-1">
-        <h3
-          className={`font-bold text-foreground leading-snug mb-1 ${
-            isFirst ? "text-xl" : "text-lg"
-          }`}
-        >
-          {producer.name}
-        </h3>
+        <h3 className="font-semibold text-gray-900 mb-1 leading-snug">{producer.name}</h3>
 
         {producer.location && (
-          <p className="text-xs text-muted-foreground flex items-center gap-1 mb-4">
+          <p className="flex items-center gap-1 text-xs text-gray-400 mb-3">
             <MapPin className="h-3 w-3 shrink-0" />
             {producer.location}
           </p>
         )}
 
-        {/* Rating + Score */}
-        <div className="flex items-end justify-between mb-5">
-          <div className="flex items-center gap-1.5">
-            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-            <span className="text-sm font-semibold">{producer.avgRating}</span>
-            <span className="text-xs text-muted-foreground">/5</span>
-          </div>
-          <div className="text-right">
-            <p className={`text-3xl font-bold leading-none ${s.score}`}>
-              {producer.qualityScore}
-            </p>
-            <p className="text-xs text-muted-foreground mt-0.5">Quality Score</p>
-          </div>
-        </div>
+        {producer.story ? (
+          <p className="text-sm text-gray-500 line-clamp-2 leading-relaxed flex-1">{producer.story}</p>
+        ) : (
+          <div className="flex-1" />
+        )}
 
-        {/* Actions */}
-        <div className="flex gap-2 mt-auto">
-          <Button
-            size="sm"
-            className="flex-1"
-            onClick={() => navigate(`/producers/${producer.id}/baskets`)}
-          >
-            Ver Horta
-          </Button>
-          <button
-            onClick={onDetails}
-            className="px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground border border-border/70 rounded-lg transition-colors whitespace-nowrap"
-          >
-            Ver detalhes
-          </button>
+        <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-50">
+          <span className="flex items-center gap-1.5 text-xs text-gray-400">
+            <Package className="h-3.5 w-3.5" />
+            Ver catálogo
+          </span>
+          <span className="text-sm font-medium text-emerald-700 group-hover:text-emerald-800 transition-colors">
+            Ver Produtos →
+          </span>
         </div>
       </div>
     </div>
   );
 };
 
-// ---------------------------------------------------------------------------
-// Detail Modal
-// ---------------------------------------------------------------------------
+// ── Modal ──────────────────────────────────────────────────────────────────
+
 const ProducerModal = ({
   producer,
   onClose,
 }: {
-  producer: TopProducer | null;
+  producer: Producer;
   onClose: () => void;
 }) => {
   const navigate = useNavigate();
-  if (!producer) return null;
-  const s = RANK_STYLES[producer.rank as keyof typeof RANK_STYLES];
 
   return (
-    <Dialog open={!!producer} onOpenChange={onClose}>
-      <DialogContent className="max-w-sm rounded-2xl p-0 overflow-hidden gap-0">
-        {/* Image header */}
-        <div className="relative h-44 shrink-0">
-          {producer.image_url ? (
-            <img
-              src={producer.image_url}
-              alt={producer.name}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full bg-primary/5 flex items-center justify-center">
-              <Sprout className="h-12 w-12 text-primary/25" />
-            </div>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-          <div
-            className={`absolute top-4 left-4 h-8 w-8 rounded-full flex items-center justify-center text-sm font-bold shadow ${s.rankBadge}`}
-          >
-            {producer.rank}
-          </div>
-        </div>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
 
-        <div className="p-6">
-          <DialogHeader className="mb-5 text-left">
-            <DialogTitle className="text-xl font-bold">{producer.name}</DialogTitle>
+      <div className="relative w-full sm:max-w-lg bg-white sm:rounded-3xl overflow-hidden shadow-2xl max-h-[92dvh] flex flex-col">
+        {/* Header image */}
+        <div className="relative h-56 shrink-0">
+          <ProducerPhoto imageUrl={producer.image_url} name={producer.name} />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+          <button
+            onClick={onClose}
+            className="absolute top-4 right-4 bg-white/20 backdrop-blur-sm hover:bg-white/40 text-white rounded-full p-2 transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <div className="absolute bottom-4 left-5 right-14">
+            <h2 className="text-xl font-bold text-white leading-tight">{producer.name}</h2>
             {producer.location && (
-              <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
+              <p className="flex items-center gap-1 text-sm text-white/80 mt-1">
                 <MapPin className="h-3.5 w-3.5 shrink-0" />
                 {producer.location}
               </p>
             )}
-          </DialogHeader>
-
-          {/* Score row */}
-          <div className="flex items-center justify-between p-4 rounded-xl bg-muted/40 mb-5">
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Quality Score</p>
-              <p className={`text-3xl font-bold ${s.score}`}>{producer.qualityScore}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-xs text-muted-foreground mb-1">Avaliação média</p>
-              <div className="flex items-center gap-1 justify-end">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                <span className="text-xl font-bold">{producer.avgRating}</span>
-              </div>
-            </div>
           </div>
+        </div>
 
-          {/* Selos */}
-          <div className="mb-5">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
-              Selos
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {producer.allBadges.map((badge) => (
+        {/* Scrollable body */}
+        <div className="overflow-y-auto flex-1 p-5 space-y-5">
+          {/* Badges */}
+          {(producer.origin_seal ||
+            (producer.sustainable_practices && producer.sustainable_practices.length > 0)) && (
+            <div className="flex flex-wrap gap-2">
+              {producer.origin_seal && (
+                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 text-xs font-medium px-3 py-1 rounded-full">
+                  <Leaf className="h-3 w-3" />
+                  {producer.origin_seal}
+                </span>
+              )}
+              {producer.sustainable_practices?.map((p) => (
                 <span
-                  key={badge}
-                  className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-medium"
+                  key={p}
+                  className="bg-gray-50 text-gray-600 text-xs font-medium px-3 py-1 rounded-full"
                 >
-                  {badge}
+                  {p}
                 </span>
               ))}
             </div>
-          </div>
+          )}
 
-          {/* Produtos */}
-          {(producer.featured_product || producer.main_products?.length) && (
-            <div className="mb-5">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                Produtos principais
+          {/* Story */}
+          {producer.story && (
+            <div>
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
+                História
               </p>
-              <div className="flex flex-wrap gap-1.5">
-                {producer.featured_product && (
-                  <span className="text-xs bg-amber-50 text-amber-700 px-2.5 py-1 rounded-full font-medium">
-                    ★ {producer.featured_product}
-                  </span>
-                )}
-                {producer.main_products?.slice(0, 4).map((p) => (
+              <p className="text-sm text-gray-600 leading-relaxed">{producer.story}</p>
+            </div>
+          )}
+
+          {/* Main products */}
+          {producer.main_products && producer.main_products.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
+                O que cultiva
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {producer.main_products.map((p) => (
                   <span
                     key={p}
-                    className="text-xs bg-muted text-muted-foreground px-2.5 py-1 rounded-full"
+                    className="bg-green-50 text-green-700 text-xs font-medium px-3 py-1.5 rounded-full"
                   >
                     {p}
                   </span>
@@ -287,54 +180,54 @@ const ProducerModal = ({
             </div>
           )}
 
-          {/* Stats */}
-          <div className="grid grid-cols-2 gap-3 mb-5">
-            <div className="p-3 rounded-xl bg-muted/40 text-center">
-              <p className={`text-2xl font-bold ${s.score}`}>{producer.weeksInTop7}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">Semanas no Top 7</p>
-            </div>
-            <div className="p-3 rounded-xl bg-muted/40 text-center">
-              <p className={`text-2xl font-bold ${s.score}`}>#{producer.rank}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">Posição atual</p>
-            </div>
+          {/* Region */}
+          <div>
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">
+              Região atendida
+            </p>
+            <p className="text-sm text-gray-600">{producer.location}</p>
           </div>
+        </div>
 
+        {/* CTA */}
+        <div className="shrink-0 p-5 pt-0 border-t border-gray-50">
           <Button
-            className="w-full"
+            className="w-full rounded-xl h-12 text-base"
             onClick={() => navigate(`/producers/${producer.id}/baskets`)}
           >
-            Ver Horta e Cestas
+            Ver Produtos
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </div>
   );
 };
 
-// ---------------------------------------------------------------------------
-// Main component
-// ---------------------------------------------------------------------------
+// ── Main ───────────────────────────────────────────────────────────────────
+
 const ProducerList = () => {
-  const navigate = useNavigate();
   const [producers, setProducers] = useState<Producer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedProducer, setSelectedProducer] = useState<TopProducer | null>(null);
+  const [search, setSearch] = useState("");
+  const [filterRegion, setFilterRegion] = useState("");
+  const [filterCultivo, setFilterCultivo] = useState("");
+  const [filterOrganic, setFilterOrganic] = useState(false);
+  const [filterAgroecological, setFilterAgroecological] = useState(false);
+  const [selectedProducer, setSelectedProducer] = useState<Producer | null>(null);
 
   useEffect(() => {
     const fetchProducers = async () => {
       setLoading(true);
       const { data, error } = await supabase
         .from("producers")
-        .select(
-          "id, name, location, image_url, featured_product, main_products, years_active, featured_this_week"
-        )
-        .order("featured_this_week", { ascending: false });
+        .select("id, name, location, image_url, story, main_products, origin_seal, sustainable_practices")
+        .order("name", { ascending: true });
 
       if (error) {
-        setError("Erro ao carregar produtores");
+        setError("Erro ao carregar produtores.");
       } else {
-        setProducers(data || []);
+        setProducers((data as unknown as Producer[]) ?? []);
       }
       setLoading(false);
     };
@@ -342,126 +235,187 @@ const ProducerList = () => {
     fetchProducers();
   }, []);
 
+  const regions = useMemo(
+    () => [...new Set(producers.map((p) => p.location).filter(Boolean))].sort() as string[],
+    [producers]
+  );
+
+  const cultivoTypes = useMemo(() => {
+    const all = producers.flatMap((p) => p.main_products ?? []);
+    return [...new Set(all)].sort();
+  }, [producers]);
+
+  const hasActiveFilters = search || filterRegion || filterCultivo || filterOrganic || filterAgroecological;
+
+  const filtered = useMemo(() => {
+    return producers.filter((p) => {
+      if (search && !p.name.toLowerCase().includes(search.toLowerCase())) return false;
+      if (filterRegion && p.location !== filterRegion) return false;
+      if (filterCultivo && !(p.main_products ?? []).includes(filterCultivo)) return false;
+      if (filterOrganic) {
+        const inSeal = p.origin_seal?.toLowerCase().includes("orgân") ?? false;
+        const inPractices = (p.sustainable_practices ?? []).some((s) =>
+          s.toLowerCase().includes("orgân")
+        );
+        if (!inSeal && !inPractices) return false;
+      }
+      if (filterAgroecological) {
+        const inSeal = p.origin_seal?.toLowerCase().includes("agroec") ?? false;
+        const inPractices = (p.sustainable_practices ?? []).some((s) =>
+          s.toLowerCase().includes("agroec")
+        );
+        if (!inSeal && !inPractices) return false;
+      }
+      return true;
+    });
+  }, [producers, search, filterRegion, filterCultivo, filterOrganic, filterAgroecological]);
+
+  const clearFilters = () => {
+    setSearch("");
+    setFilterRegion("");
+    setFilterCultivo("");
+    setFilterOrganic(false);
+    setFilterAgroecological(false);
+  };
+
   if (loading) {
     return (
-      <div className="flex justify-center py-20">
-        <p className="text-sm text-muted-foreground">Carregando produtores...</p>
+      <div className="flex justify-center py-24">
+        <p className="text-sm text-gray-400 animate-pulse">Carregando produtores...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="text-center py-20">
-        <p className="text-sm text-destructive">{error}</p>
+      <div className="text-center py-24">
+        <p className="text-sm text-red-400">{error}</p>
       </div>
     );
   }
-
-  if (producers.length === 0) {
-    return (
-      <div className="text-center py-20">
-        <p className="text-sm text-muted-foreground">Nenhum produtor encontrado.</p>
-      </div>
-    );
-  }
-
-  // Top 3 with merged quality data
-  const top3: TopProducer[] = producers.slice(0, 3).map((p, i) => ({
-    ...p,
-    rank: i + 1,
-    ...TOP3_QUALITY[i],
-  }));
-
-  // Remaining producers (position 4+)
-  const rest = producers.slice(3);
-
-  // Podium visual order: [2nd, 1st, 3rd]
-  const podiumOrder = [
-    top3.find((p) => p.rank === 2),
-    top3.find((p) => p.rank === 1),
-    top3.find((p) => p.rank === 3),
-  ].filter((p): p is TopProducer => !!p);
 
   return (
     <>
-      {/* Section label */}
-      <div className="flex items-center gap-4 mb-8">
-        <div>
-          <p className="text-xs text-muted-foreground uppercase tracking-widest mb-0.5">
-            Esta semana
-          </p>
-          <p className="font-semibold text-foreground">Top 3 Produtores</p>
-        </div>
-        <div className="h-px flex-1 bg-border/50" />
-        <span className="text-xs text-muted-foreground">Atualizado semanalmente</span>
-      </div>
-
-      {/* Podium */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mb-16">
-        {podiumOrder.map((producer) => (
-          <PodiumCard
-            key={producer.id}
-            producer={producer}
-            onDetails={() => setSelectedProducer(producer)}
+      {/* ── Filters ── */}
+      <div className="mb-10 space-y-3">
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Buscar produtor..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full h-12 pl-11 pr-4 rounded-2xl border border-gray-200 bg-white text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 transition"
           />
-        ))}
+        </div>
+
+        {/* Filter chips */}
+        <div className="flex flex-wrap gap-2">
+          {regions.length > 0 && (
+            <select
+              value={filterRegion}
+              onChange={(e) => setFilterRegion(e.target.value)}
+              className="h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 transition"
+            >
+              <option value="">Região</option>
+              {regions.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {cultivoTypes.length > 0 && (
+            <select
+              value={filterCultivo}
+              onChange={(e) => setFilterCultivo(e.target.value)}
+              className="h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 transition"
+            >
+              <option value="">Tipo de cultivo</option>
+              {cultivoTypes.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <label className="flex items-center gap-2 h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-600 cursor-pointer hover:border-emerald-300 transition select-none">
+            <input
+              type="checkbox"
+              checked={filterOrganic}
+              onChange={(e) => setFilterOrganic(e.target.checked)}
+              className="rounded accent-emerald-600"
+            />
+            Agroecológico
+          </label>
+
+          <label className="flex items-center gap-2 h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-600 cursor-pointer hover:border-emerald-300 transition select-none">
+            <input
+              type="checkbox"
+              checked={filterAgroecological}
+              onChange={(e) => setFilterAgroecological(e.target.checked)}
+              className="rounded accent-emerald-600"
+            />
+            Agroecológico
+          </label>
+
+          {hasActiveFilters && (
+            <button
+              onClick={clearFilters}
+              className="flex items-center gap-1.5 h-10 px-3 rounded-xl text-sm text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition"
+            >
+              <X className="h-3.5 w-3.5" />
+              Limpar
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Outros produtores */}
-      {rest.length > 0 && (
-        <>
-          <div className="flex items-center gap-4 mb-6">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-widest whitespace-nowrap">
-              Outros produtores
-            </p>
-            <div className="h-px flex-1 bg-border/50" />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {rest.map((producer) => (
-              <button
-                key={producer.id}
-                type="button"
-                className="flex items-center gap-4 p-4 rounded-xl border border-border/60 bg-card hover:shadow-sm hover:border-border transition-all text-left"
-                onClick={() => navigate(`/producers/${producer.id}/baskets`)}
-              >
-                <div className="h-12 w-12 rounded-lg overflow-hidden bg-primary/5 shrink-0">
-                  {producer.image_url ? (
-                    <img
-                      src={producer.image_url}
-                      alt={producer.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Sprout className="h-5 w-5 text-primary/25" />
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-foreground text-sm truncate">
-                    {producer.name}
-                  </p>
-                  {producer.location && (
-                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      {producer.location}
-                    </p>
-                  )}
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground/50 shrink-0" />
-              </button>
-            ))}
-          </div>
-        </>
+      {/* ── Result count ── */}
+      {producers.length > 0 && (
+        <p className="text-sm text-gray-400 mb-6">
+          {filtered.length} produtor{filtered.length !== 1 ? "es" : ""} encontrado
+          {filtered.length !== 1 ? "s" : ""}
+        </p>
       )}
 
-      {/* Detail modal */}
-      <ProducerModal
-        producer={selectedProducer}
-        onClose={() => setSelectedProducer(null)}
-      />
+      {/* ── Grid ── */}
+      {filtered.length === 0 ? (
+        <div className="text-center py-24">
+          <Sprout className="h-10 w-10 text-gray-200 mx-auto mb-4" />
+          <p className="text-sm text-gray-400">
+            {producers.length === 0
+              ? "Nenhum produtor cadastrado no momento."
+              : "Nenhum produtor encontrado com esses filtros."}
+          </p>
+          {hasActiveFilters && (
+            <button onClick={clearFilters} className="mt-3 text-sm text-emerald-600 hover:underline">
+              Limpar filtros
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filtered.map((producer) => (
+            <ProducerCard
+              key={producer.id}
+              producer={producer}
+              onOpen={() => setSelectedProducer(producer)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* ── Modal ── */}
+      {selectedProducer && (
+        <ProducerModal
+          producer={selectedProducer}
+          onClose={() => setSelectedProducer(null)}
+        />
+      )}
     </>
   );
 };

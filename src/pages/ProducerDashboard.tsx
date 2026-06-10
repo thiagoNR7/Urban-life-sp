@@ -54,11 +54,11 @@ const ProducerDashboard = () => {
             .eq("order_id", payload.new.id);
 
           const myItems = (items || []).filter(
-            (item: any) => item.producer_items?.producer_id === producer.id
+            (item) => item.producer_items?.producer_id === producer.id
           );
 
           if (myItems.length > 0) {
-            const productNames = myItems.map((i: any) => i.producer_items?.name).join(", ");
+            const productNames = myItems.map((i) => i.producer_items?.name).join(", ");
             toast.success("🛒 Novo pedido recebido!", {
               description: `Produtos: ${productNames} · R$ ${Number(payload.new.total).toFixed(2).replace(".", ",")}`,
               duration: 8000,
@@ -321,8 +321,18 @@ const SetupProducerProfile = ({ userId }: { userId: string }) => {
   );
 };
 
+interface ProducerProfile {
+  id: string;
+  user_id: string | null;
+  name: string;
+  location: string;
+  story: string | null;
+  featured_product: string | null;
+  image_url: string | null;
+}
+
 // Edit profile tab for producers who already have a profile
-const ProducerProfileEditor = ({ producer }: { producer: any }) => {
+const ProducerProfileEditor = ({ producer }: { producer: ProducerProfile }) => {
   const queryClient = useQueryClient();
   const [form, setForm] = useState({
     name: producer.name ?? "",
@@ -371,7 +381,13 @@ const ProducerProfileEditor = ({ producer }: { producer: any }) => {
       imageUrl = "";
     }
 
-    const payload: Record<string, any> = {
+    const payload: {
+      name: string;
+      location: string;
+      story: string | null;
+      featured_product: string | null;
+      image_url?: string | null;
+    } = {
       name: form.name,
       location: form.location,
       story: form.story || null,

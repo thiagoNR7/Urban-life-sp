@@ -40,6 +40,10 @@ import {
   ChevronLeft,
   Eye,
   ImageOff,
+  Sparkles,
+  ArrowLeftRight,
+  Minus,
+  Plus,
 } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
@@ -112,6 +116,162 @@ const STATUS_CONFIG = {
     color: "text-destructive",
     bg: "bg-destructive/5 border-destructive/20",
   },
+};
+
+// ─── Personalization Panel ───────────────────────────────────────────────────
+
+const SWAP_CONFIG_DEFAULTS = {
+  cesta_pequena: { label: "Cesta Pequena", maxSwaps: 1 },
+  cesta_media: { label: "Cesta Média", maxSwaps: 2 },
+  mix_curado: { label: "Cesta Grande", maxSwaps: 2 },
+};
+
+const INITIAL_FRESH_POOL = [
+  { id: "manga", name: "Manga", emoji: "🥭", available: true },
+  { id: "banana", name: "Banana Prata", emoji: "🍌", available: true },
+  { id: "abacate", name: "Abacate", emoji: "🥑", available: true },
+  { id: "abobrinha", name: "Abobrinha", emoji: "🥒", available: true },
+  { id: "batata_doce", name: "Batata Doce", emoji: "🍠", available: true },
+  { id: "agriao", name: "Agrião", emoji: "🌿", available: true },
+  { id: "pimentao", name: "Pimentão Vermelho", emoji: "🫑", available: true },
+  { id: "repolho", name: "Repolho", emoji: "🥬", available: true },
+  { id: "chuchu", name: "Chuchu", emoji: "🫒", available: true },
+  { id: "salsinha", name: "Salsinha", emoji: "🌱", available: true },
+  { id: "quiabo", name: "Quiabo", emoji: "🫛", available: false },
+  { id: "mostarda", name: "Mostarda", emoji: "🌿", available: true },
+  { id: "alho", name: "Alho", emoji: "🧄", available: true },
+  { id: "ora_pro_nobis", name: "Ora-pro-nóbis", emoji: "🌿", available: false },
+];
+
+const PersonalizationPanel = () => {
+  const [swapConfig, setSwapConfig] = useState(SWAP_CONFIG_DEFAULTS);
+  const [freshPool, setFreshPool] = useState(INITIAL_FRESH_POOL);
+  const [saved, setSaved] = useState(false);
+
+  const handleSave = () => {
+    setSaved(true);
+    toast.success("Configurações de personalização salvas!");
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  const adjustSwaps = (sku: keyof typeof SWAP_CONFIG_DEFAULTS, delta: number) => {
+    setSwapConfig((prev) => ({
+      ...prev,
+      [sku]: {
+        ...prev[sku],
+        maxSwaps: Math.min(5, Math.max(0, prev[sku].maxSwaps + delta)),
+      },
+    }));
+  };
+
+  const togglePool = (id: string) => {
+    setFreshPool((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, available: !p.available } : p))
+    );
+  };
+
+  return (
+    <section className="rounded-2xl border border-border bg-card p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10">
+            <Sparkles className="h-4.5 w-4.5 text-primary" />
+          </div>
+          <div>
+            <h2 className="font-semibold text-foreground">Personalização Inteligente</h2>
+            <p className="text-xs text-muted-foreground">Configure trocas e catálogo semanal de frescos</p>
+          </div>
+        </div>
+        <Button size="sm" onClick={handleSave} className="gap-1.5">
+          {saved ? <Check className="h-3.5 w-3.5" /> : null}
+          {saved ? "Salvo" : "Salvar configurações"}
+        </Button>
+      </div>
+
+      {/* Divider */}
+      <div className="border-t border-border" />
+
+      {/* Swap count per basket */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <ArrowLeftRight className="h-4 w-4 text-primary" />
+          <h3 className="text-sm font-semibold text-foreground">Trocas por tipo de cesta</h3>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {(Object.entries(swapConfig) as [keyof typeof SWAP_CONFIG_DEFAULTS, { label: string; maxSwaps: number }][]).map(
+            ([sku, config]) => (
+              <div key={sku} className="rounded-xl border border-border bg-secondary/30 p-4">
+                <p className="text-xs text-muted-foreground mb-3 font-medium">{config.label}</p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => adjustSwaps(sku, -1)}
+                    disabled={config.maxSwaps <= 0}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-border hover:bg-secondary transition-colors disabled:opacity-40"
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <span className="text-xl font-bold text-foreground w-5 text-center">
+                    {config.maxSwaps}
+                  </span>
+                  <button
+                    onClick={() => adjustSwaps(sku, 1)}
+                    disabled={config.maxSwaps >= 5}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-border hover:bg-secondary transition-colors disabled:opacity-40"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                  <span className="text-xs text-muted-foreground">
+                    troca{config.maxSwaps !== 1 ? "s" : ""}
+                  </span>
+                </div>
+              </div>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Fresh pool */}
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Package className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Frescos disponíveis esta semana</h3>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {freshPool.filter((p) => p.available).length} de {freshPool.length} ativos
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {freshPool.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => togglePool(item.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-sm font-medium transition-all duration-150 ${
+                item.available
+                  ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10"
+                  : "border-border/50 bg-secondary/30 text-muted-foreground line-through hover:bg-secondary/50"
+              }`}
+            >
+              <span>{item.emoji}</span>
+              {item.name}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground mt-3">
+          Clique em um produto para ativar ou desativar sua disponibilidade para trocas nesta semana.
+        </p>
+      </div>
+
+      {/* Rules recap */}
+      <div className="rounded-xl border border-border/60 bg-secondary/20 p-4 space-y-1.5">
+        <p className="text-xs font-semibold text-foreground mb-2">Regras do sistema</p>
+        <p className="text-xs text-muted-foreground">• Produtos frescos podem ser trocados por outros frescos disponíveis na semana.</p>
+        <p className="text-xs text-muted-foreground">• Produtos especiais (mel, geleias, pestos, conservas) não participam das trocas.</p>
+        <p className="text-xs text-muted-foreground">• Cesta Pequena: 1 troca | Cesta Média: 2 trocas | Cesta Grande: 2 trocas.</p>
+      </div>
+    </section>
+  );
 };
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
@@ -645,7 +805,7 @@ const AdminPanel = () => {
       if (error) throw new Error(`Erro ao buscar produtos: ${error.message} (código: ${error.code})`);
       return (data ?? []) as ProducerItem[];
     },
-    enabled: !!user && !authLoading,
+    enabled: !!user && role === "admin",
     retry: 1,
   });
 
@@ -716,7 +876,7 @@ const AdminPanel = () => {
           status,
           reviewed_at: new Date().toISOString(),
           review_notes: notes ?? null,
-        } as any)
+        })
         .eq("id", id);
       if (error) throw error;
     },
@@ -735,7 +895,7 @@ const AdminPanel = () => {
         });
       }
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast.error("Erro ao atualizar status.", { description: err.message });
     },
   });
@@ -965,6 +1125,9 @@ const AdminPanel = () => {
             ))
           )}
         </div>
+
+        {/* ── Personalization Panel ── */}
+        <PersonalizationPanel />
       </main>
 
       <Footer />

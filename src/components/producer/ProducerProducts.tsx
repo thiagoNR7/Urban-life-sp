@@ -66,7 +66,7 @@ const ProducerProducts = ({ producerId }: ProducerProductsProps) => {
     },
   });
 
-  const pendingItems = items?.filter((i: any) => i.status === "pending") || [];
+  const pendingItems = items?.filter((i) => i.status === "pending") || [];
 
   return (
     <div className="space-y-6">
@@ -113,7 +113,7 @@ const ProducerProducts = ({ producerId }: ProducerProductsProps) => {
         ) : (
           <div className="divide-y divide-border">
             {items?.map((item) => {
-              const status = (item as any).status || "approved";
+              const status = item.status || "approved";
               const statusInfo = statusLabels[status] || statusLabels.approved;
 
               return (
@@ -135,9 +135,9 @@ const ProducerProducts = ({ producerId }: ProducerProductsProps) => {
                       <p className="text-xs text-muted-foreground">
                         {item.weight_grams}g · {item.unit} · {categoryLabels[item.category]?.split(" ")[1] || item.category}
                       </p>
-                      {(item as any).review_notes && status === "rejected" && (
+                      {item.review_notes && status === "rejected" && (
                         <p className="text-xs text-destructive mt-0.5">
-                          Motivo: {(item as any).review_notes}
+                          Motivo: {item.review_notes}
                         </p>
                       )}
                     </div>
