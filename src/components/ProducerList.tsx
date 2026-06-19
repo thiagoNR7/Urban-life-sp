@@ -213,7 +213,6 @@ const ProducerList = () => {
   const [filterRegion, setFilterRegion] = useState("");
   const [filterCultivo, setFilterCultivo] = useState("");
   const [filterOrganic, setFilterOrganic] = useState(false);
-  const [filterAgroecological, setFilterAgroecological] = useState(false);
   const [selectedProducer, setSelectedProducer] = useState<Producer | null>(null);
 
   useEffect(() => {
@@ -245,7 +244,7 @@ const ProducerList = () => {
     return [...new Set(all)].sort();
   }, [producers]);
 
-  const hasActiveFilters = search || filterRegion || filterCultivo || filterOrganic || filterAgroecological;
+  const hasActiveFilters = search || filterRegion || filterCultivo || filterOrganic;
 
   const filtered = useMemo(() => {
     return producers.filter((p) => {
@@ -253,13 +252,6 @@ const ProducerList = () => {
       if (filterRegion && p.location !== filterRegion) return false;
       if (filterCultivo && !(p.main_products ?? []).includes(filterCultivo)) return false;
       if (filterOrganic) {
-        const inSeal = p.origin_seal?.toLowerCase().includes("orgân") ?? false;
-        const inPractices = (p.sustainable_practices ?? []).some((s) =>
-          s.toLowerCase().includes("orgân")
-        );
-        if (!inSeal && !inPractices) return false;
-      }
-      if (filterAgroecological) {
         const inSeal = p.origin_seal?.toLowerCase().includes("agroec") ?? false;
         const inPractices = (p.sustainable_practices ?? []).some((s) =>
           s.toLowerCase().includes("agroec")
@@ -268,14 +260,13 @@ const ProducerList = () => {
       }
       return true;
     });
-  }, [producers, search, filterRegion, filterCultivo, filterOrganic, filterAgroecological]);
+  }, [producers, search, filterRegion, filterCultivo, filterOrganic]);
 
   const clearFilters = () => {
     setSearch("");
     setFilterRegion("");
     setFilterCultivo("");
     setFilterOrganic(false);
-    setFilterAgroecological(false);
   };
 
   if (loading) {
@@ -347,16 +338,6 @@ const ProducerList = () => {
               type="checkbox"
               checked={filterOrganic}
               onChange={(e) => setFilterOrganic(e.target.checked)}
-              className="rounded accent-emerald-600"
-            />
-            Agroecológico
-          </label>
-
-          <label className="flex items-center gap-2 h-10 px-3 rounded-xl border border-gray-200 bg-white text-sm text-gray-600 cursor-pointer hover:border-emerald-300 transition select-none">
-            <input
-              type="checkbox"
-              checked={filterAgroecological}
-              onChange={(e) => setFilterAgroecological(e.target.checked)}
               className="rounded accent-emerald-600"
             />
             Agroecológico

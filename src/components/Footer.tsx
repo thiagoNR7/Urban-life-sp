@@ -79,7 +79,7 @@ const Footer = () => (
             Nossa missão
           </h4>
           <p className="text-sm text-white/50 leading-relaxed">
-            Cada cesta conecta você diretamente ao produtor. Transparência, rastreabilidade e alimentos frescos de hortas urbanas — sem intermediários.
+            Conectamos você ao produtor com transparência total: 70% do valor vai direto para quem cultiva. Rastreabilidade e alimentos frescos de hortas urbanas, com uma plataforma que cuida de tudo.
           </p>
           <div className="mt-4 flex flex-col gap-1.5">
             <span className="text-xs text-white/35">🌱 Colhido hoje</span>

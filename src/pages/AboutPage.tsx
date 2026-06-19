@@ -11,7 +11,11 @@ const pillars = [
   {
     icon: Heart,
     title: "Impacto direto no produtor",
-    desc: "100% do valor vai para o produtor. Sem intermediários. Comércio justo de verdade, com transparência total.",
+    desc: [
+      "A Urban Life nasceu para fortalecer a agricultura urbana e aproximar quem produz de quem consome. Cada compra gera renda para produtores locais, valoriza o trabalho de quem cultiva e ajuda a construir uma cadeia alimentar mais justa e transparente.",
+      "Mais do que entregar alimentos frescos, conectamos pessoas a um modelo de consumo consciente, onde o produtor é reconhecido, valorizado e tratado como protagonista.",
+      "Quando você escolhe a Urban Life, está apoiando produtores de São Paulo e contribuindo para um sistema alimentar mais sustentável para a cidade.",
+    ],
   },
   {
     icon: Sprout,
@@ -61,7 +65,15 @@ const AboutPage = () => (
                   <h3 className="font-display text-base font-semibold text-foreground mb-1.5">
                     {title}
                   </h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
+                  {Array.isArray(desc) ? (
+                    <div className="flex flex-col gap-2">
+                      {desc.map((p, i) => (
+                        <p key={i} className="text-sm text-muted-foreground leading-relaxed">{p}</p>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground leading-relaxed">{desc}</p>
+                  )}
                 </div>
               </div>
             ))}
